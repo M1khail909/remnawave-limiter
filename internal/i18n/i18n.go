@@ -12,8 +12,8 @@ var translations = map[string]map[string]string{
 		"alert.user":           "👤 Пользователь",
 		"alert.linked.title":   "🔗 Связанные подписки",
 		"alert.linked.manual":  "Кнопки отключения применяются ко всей группе.",
-		"alert.linked.auto":    "Активные подписки группы отключены. Кнопка «Включить подписку» восстановит аккаунты, отключённые этим баном.",
-		"alert.linked.partial": "Групповой бан применён частично. Кнопка «Включить подписку» восстановит аккаунты, отключённые этим баном.",
+		"alert.linked.auto":    "Активные подписки группы отключены. Кнопка восстановления включит аккаунты, отключённые этим баном.",
+		"alert.linked.partial": "Групповой бан применён частично. Кнопка восстановления включит аккаунты, отключённые этим баном.",
 		"alert.limit":          "📊 Лимит",
 		"alert.detected_ips":   "📡 Обнаружено",
 		"alert.asn_count":      "ASN",
@@ -51,6 +51,7 @@ var translations = map[string]map[string]string{
 		"action.ignore":          "🔇 Добавлен в whitelist",
 		"action.ignore_temp":     "🔇 Добавлен в whitelist временно",
 		"action.enable":          "🔓 Подписка включена",
+		"action.enable_linked":   "🔓 Отключённые подписки группы включены",
 		"action.traffic_restore": "📶 Лимит трафика возвращён",
 		"action.unknown":         "❓ Неизвестное действие",
 		"action.admin":           "админ",
@@ -61,6 +62,7 @@ var translations = map[string]map[string]string{
 		"button.ignore":          "🔇 Игнорировать",
 		"button.ignore_for":      "🔇 Игнорировать",
 		"button.enable":          "🔓 Включить подписку",
+		"button.enable_linked":   "🔓 Включить группу",
 		"button.traffic_restore": "📶 Вернуть трафик",
 		"button.stats":           "📊 Статистика",
 		"button.refresh":         "🔄 Обновить",
@@ -248,9 +250,12 @@ var translations = map[string]map[string]string{
 		"setting.SHARED_HWID_TRAFFIC_LIMIT_MB":      "Лимит трафика при общем HWID (МБ)",
 		"setting_hint.SHARED_HWID_TRAFFIC_LIMIT_MB": "Новому аккаунту, у которого нашёлся общий HWID, лимитер сам ставит этот лимит трафика (trafficLimitBytes), обычно 100 МБ. Работает только вместе с фильтром SHARED_HWID_SQUAD_UUIDS, чтобы не задеть платных. Меньший лимит не повышается. Если уже израсходовано больше, панель переведёт аккаунт в LIMITED. Прежний лимит хранится 30 дней, его возвращает кнопка «Вернуть трафик». 0 — выключено.",
 
-		"restore.message":     "🔓 Подписка <code>%d</code> автоматически включена по таймеру",
-		"restore.failed":      "⚠️ Не удалось включить подписку <code>%d</code> по таймеру — включите её вручную в панели",
-		"auto.disable_failed": "⚠️ Не удалось отключить подписку <code>%d</code> за превышение лимита устройств — отключите её вручную в панели",
+		"restore.message": "🔓 Подписка <code>%d</code> автоматически включена по таймеру",
+		"restore.failed":  "⚠️ Не удалось включить подписку <code>%d</code> по таймеру — включите её вручную в панели",
+
+		"restore.group_message": "🔓 Группа подписок автоматически включена по таймеру",
+		"restore.group_failed":  "⚠️ Не удалось включить всю группу по таймеру. Проверьте подписки в панели.",
+		"auto.disable_failed":   "⚠️ Не удалось отключить подписку <code>%d</code> за превышение лимита устройств — отключите её вручную в панели",
 
 		"duration.forever": "навсегда",
 		"duration.min":     "мин",
@@ -287,6 +292,9 @@ var translations = map[string]map[string]string{
 		"startup.maxmind_unavailable": "недоступна",
 		"startup.violation_threshold": "Порог нарушений",
 		"startup.sec":                 "с",
+
+		"setting.LINKED_SUBSCRIPTIONS_MATCH_TELEGRAM_ID":      "Сверять Telegram ID",
+		"setting_hint.LINKED_SUBSCRIPTIONS_MATCH_TELEGRAM_ID": "Связь действует, если у обеих подписок указан один и тот же Telegram ID.",
 	},
 	"en": {
 		"alert.manual.title":   "⚠️ Device limit exceeded",
@@ -336,6 +344,7 @@ var translations = map[string]map[string]string{
 		"action.ignore":          "🔇 Added to whitelist",
 		"action.ignore_temp":     "🔇 Added to whitelist temporarily",
 		"action.enable":          "🔓 Subscription enabled",
+		"action.enable_linked":   "🔓 Disabled subscriptions in the group enabled",
 		"action.traffic_restore": "📶 Traffic limit restored",
 		"action.unknown":         "❓ Unknown action",
 		"action.admin":           "admin",
@@ -346,6 +355,7 @@ var translations = map[string]map[string]string{
 		"button.ignore":          "🔇 Ignore",
 		"button.ignore_for":      "🔇 Ignore for",
 		"button.enable":          "🔓 Enable subscription",
+		"button.enable_linked":   "🔓 Enable group",
 		"button.traffic_restore": "📶 Restore traffic",
 		"button.stats":           "📊 Statistics",
 		"button.refresh":         "🔄 Refresh",
@@ -533,9 +543,12 @@ var translations = map[string]map[string]string{
 		"setting.SHARED_HWID_TRAFFIC_LIMIT_MB":      "Traffic limit on shared HWID (MB)",
 		"setting_hint.SHARED_HWID_TRAFFIC_LIMIT_MB": "The limiter sets this traffic limit (trafficLimitBytes) on a new account whose HWID is shared, usually 100 MB. Works only together with the SHARED_HWID_SQUAD_UUIDS filter, so paying users are not hit. A lower limit is never raised. If more has already been used, the panel moves the account to LIMITED. The previous limit is kept for 30 days and the “Restore traffic” button puts it back. 0 = off.",
 
-		"restore.message":     "🔓 Subscription <code>%d</code> automatically enabled by timer",
-		"restore.failed":      "⚠️ Failed to enable subscription <code>%d</code> by timer — enable it manually in the panel",
-		"auto.disable_failed": "⚠️ Failed to disable subscription <code>%d</code> for exceeding the device limit — disable it manually in the panel",
+		"restore.message": "🔓 Subscription <code>%d</code> automatically enabled by timer",
+		"restore.failed":  "⚠️ Failed to enable subscription <code>%d</code> by timer — enable it manually in the panel",
+
+		"restore.group_message": "🔓 Subscription group automatically enabled by timer",
+		"restore.group_failed":  "⚠️ The timer could not enable the entire group. Check the subscriptions in the panel.",
+		"auto.disable_failed":   "⚠️ Failed to disable subscription <code>%d</code> for exceeding the device limit — disable it manually in the panel",
 
 		"duration.forever": "forever",
 		"duration.min":     "min",
@@ -572,6 +585,9 @@ var translations = map[string]map[string]string{
 		"startup.maxmind_unavailable": "unavailable",
 		"startup.violation_threshold": "Violation threshold",
 		"startup.sec":                 "s",
+
+		"setting.LINKED_SUBSCRIPTIONS_MATCH_TELEGRAM_ID":      "Match Telegram ID",
+		"setting_hint.LINKED_SUBSCRIPTIONS_MATCH_TELEGRAM_ID": "Link accounts when both subscriptions have the same Telegram ID.",
 	},
 	"zh": {
 		"alert.manual.title":   "⚠️ 超出设备限额",
@@ -621,6 +637,7 @@ var translations = map[string]map[string]string{
 		"action.ignore":          "🔇 已加入白名单",
 		"action.ignore_temp":     "🔇 已临时加入白名单",
 		"action.enable":          "🔓 订阅已启用",
+		"action.enable_linked":   "🔓 组内停用的订阅已启用",
 		"action.traffic_restore": "📶 流量限制已恢复",
 		"action.unknown":         "❓ 未知操作",
 		"action.admin":           "管理员",
@@ -631,6 +648,7 @@ var translations = map[string]map[string]string{
 		"button.ignore":          "🔇 忽略",
 		"button.ignore_for":      "🔇 忽略",
 		"button.enable":          "🔓 启用订阅",
+		"button.enable_linked":   "🔓 启用订阅组",
 		"button.traffic_restore": "📶 恢复流量",
 		"button.stats":           "📊 统计",
 		"button.refresh":         "🔄 刷新",
@@ -818,9 +836,12 @@ var translations = map[string]map[string]string{
 		"setting.SHARED_HWID_TRAFFIC_LIMIT_MB":      "共用 HWID 时的流量限制（MB）",
 		"setting_hint.SHARED_HWID_TRAFFIC_LIMIT_MB": "发现共用 HWID 的新账户时，limiter 会自动为其设置此流量限制（trafficLimitBytes），通常为 100 MB。仅在设置了 SHARED_HWID_SQUAD_UUIDS 过滤时生效，以免影响付费用户。不会提高已更低的限制。如果已用流量超过该值，面板会将账户转为 LIMITED。之前的限制保存 30 天，可通过“恢复流量”按钮恢复。0 表示关闭。",
 
-		"restore.message":     "🔓 订阅 <code>%d</code> 已按定时任务自动启用",
-		"restore.failed":      "⚠️ 定时启用订阅 <code>%d</code> 失败，请在面板中手动启用",
-		"auto.disable_failed": "⚠️ 因设备超限停用订阅 <code>%d</code> 失败，请在面板中手动停用",
+		"restore.message": "🔓 订阅 <code>%d</code> 已按定时任务自动启用",
+		"restore.failed":  "⚠️ 定时启用订阅 <code>%d</code> 失败，请在面板中手动启用",
+
+		"restore.group_message": "🔓 订阅组已按定时任务自动启用",
+		"restore.group_failed":  "⚠️ 定时任务未能启用整个订阅组，请在面板中检查订阅。",
+		"auto.disable_failed":   "⚠️ 因设备超限停用订阅 <code>%d</code> 失败，请在面板中手动停用",
 
 		"duration.forever": "永久",
 		"duration.min":     "分钟",
@@ -857,6 +878,9 @@ var translations = map[string]map[string]string{
 		"startup.maxmind_unavailable": "不可用",
 		"startup.violation_threshold": "违规次数阈值",
 		"startup.sec":                 "秒",
+
+		"setting.LINKED_SUBSCRIPTIONS_MATCH_TELEGRAM_ID":      "核对 Telegram ID",
+		"setting_hint.LINKED_SUBSCRIPTIONS_MATCH_TELEGRAM_ID": "仅关联填有相同 Telegram ID 的订阅。",
 	},
 }
 

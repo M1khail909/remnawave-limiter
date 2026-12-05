@@ -86,6 +86,7 @@ func init() {
 		"log.restore_failure_notice_failed":  "Ошибка отправки уведомления о неудачном восстановлении",
 		"log.restore_attempts_reset_failed":  "Ошибка сброса счётчика попыток восстановления",
 		"log.user_restored":                  "Пользователь автоматически включён по таймеру",
+		"log.group_restored":                 "Группа подписок автоматически включена по таймеру",
 		"log.restore_notice_failed":          "Ошибка отправки уведомления о восстановлении",
 		"log.telegram_proxy":                 "Telegram-бот: используется прокси",
 		"log.telegram_rich_rejected":         "Telegram-бот: rich-сообщение отклонено, отправляю обычным текстом",
@@ -151,6 +152,8 @@ func init() {
 		"log.shared_hwid_user_failed":        "Не удалось получить данные пользователя для проверки HWID",
 		"log.shared_hwid_backlog":            "Новых устройств больше, чем разбирается за один опрос: они записаны в историю без алертов",
 		"log.shared_hwid_gave_up":            "Устройство так и не удалось проверить: оно записано в историю без алерта",
+
+		"log.linked_restore_migration_failed": "Не удалось перенести таймеры восстановления связанных подписок",
 	} {
 		translations["ru"][key] = value
 	}
@@ -239,6 +242,7 @@ func init() {
 		"log.restore_failure_notice_failed":  "Failed to send restore failure notification",
 		"log.restore_attempts_reset_failed":  "Failed to reset restore attempt counter",
 		"log.user_restored":                  "User automatically enabled by timer",
+		"log.group_restored":                 "Subscription group automatically enabled by timer",
 		"log.restore_notice_failed":          "Failed to send restore notification",
 		"log.telegram_proxy":                 "Telegram bot: using proxy",
 		"log.telegram_rich_rejected":         "Telegram bot: rich message rejected, sending plain text",
@@ -304,6 +308,8 @@ func init() {
 		"log.shared_hwid_user_failed":        "Failed to fetch user data for the HWID check",
 		"log.shared_hwid_backlog":            "More new devices than one poll handles: they were recorded in the history without alerts",
 		"log.shared_hwid_gave_up":            "The device could not be checked for hours: it was recorded in the history without an alert",
+
+		"log.linked_restore_migration_failed": "Failed to migrate linked subscription restore timers",
 	} {
 		translations["en"][key] = value
 	}
@@ -392,6 +398,7 @@ func init() {
 		"log.restore_failure_notice_failed":  "发送恢复失败通知失败",
 		"log.restore_attempts_reset_failed":  "重置恢复尝试计数器失败",
 		"log.user_restored":                  "用户已按定时任务自动启用",
+		"log.group_restored":                 "订阅组已按定时任务自动启用",
 		"log.restore_notice_failed":          "发送恢复通知失败",
 		"log.telegram_proxy":                 "Telegram 机器人：正在使用代理",
 		"log.telegram_rich_rejected":         "Telegram 机器人：富消息被拒绝，改为发送纯文本",
@@ -457,6 +464,8 @@ func init() {
 		"log.shared_hwid_user_failed":        "获取用户数据以检查 HWID 失败",
 		"log.shared_hwid_backlog":            "新设备数量超过单次轮询的处理上限：已记入历史，不发送告警",
 		"log.shared_hwid_gave_up":            "该设备长时间无法完成检查：已记入历史，不发送告警",
+
+		"log.linked_restore_migration_failed": "迁移关联订阅恢复定时器失败",
 	} {
 		translations["zh"][key] = value
 	}

@@ -2,9 +2,9 @@ package monitor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -71,13 +71,13 @@ type store interface {
 	RestoreLeaseHeld(ctx context.Context, member string, lease cache.RestoreLease) (bool, error)
 	CompleteRestore(ctx context.Context, member string, lease cache.RestoreLease) error
 	RescheduleRestore(ctx context.Context, member string, lease cache.RestoreLease, delay time.Duration) error
-	IncrRestoreAttempts(ctx context.Context, userID int64) (int64, error)
-	ResetRestoreAttempts(ctx context.Context, userID int64) error
+	IncrRestoreAttempts(ctx context.Context, member string) (int64, error)
+	ResetRestoreAttempts(ctx context.Context, member string) error
 }
 
 type notifier interface {
 	SendManualAlert(ctx context.Context, text string, userID int64, disableDuration int, ignoreDuration int) error
-	SendAutoAlert(ctx context.Context, text string, userID int64) error
+	SendAutoAlert(ctx context.Context, text string, userID, restoreGroupID int64) error
 	SendSoftAlert(ctx context.Context, text string, userID int64, ignoreDuration int) error
 	SendMessage(ctx context.Context, text string) error
 	SendDailyReport(ctx context.Context, text string) error
@@ -733,17 +733,27 @@ func (m *Monitor) handleAutoAction(ctx context.Context, cfg *config.Config, user
 		return
 	}
 
+	unlock := func() {}
+	if m.bans != nil {
+		var err error
+		unlock, err = m.bans.Lock(ctx)
+		if err != nil {
+			m.notifyDisableFailure(ctx, user.UserID, err)
+			return
+		}
+	}
 	err := m.api.DisableUser(ctx, user.UserID)
 	if api.IsAlreadyDisabled(err) {
+		unlock()
 		m.logger.WithField("userID", user.UserID).Info(i18n.T("log.user_already_disabled"))
 		m.extendCooldown(ctx, cfg, user.UserID)
 		return
 	}
 	if err != nil {
+		unlock()
 		m.notifyDisableFailure(ctx, user.UserID, err)
 		return
 	}
-	m.extendCooldown(ctx, cfg, user.UserID)
 
 	storeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreQueueTimeout)
 	defer cancel()
@@ -761,6 +771,8 @@ func (m *Monitor) handleAutoAction(ctx context.Context, cfg *config.Config, user
 		m.logger.WithError(err).WithField("userID", user.UserID).
 			Error(i18n.T("log.restore_old_timer"))
 	}
+	unlock()
+	m.extendCooldown(ctx, cfg, user.UserID)
 
 	m.sendAutoAlert(ctx, cfg, user, ips, limit, disabledFor, violationCount, subnetGroups, asnGroups, linkedban.BanResult{})
 }
@@ -771,7 +783,7 @@ func (m *Monitor) disableLinkedSubscriptions(ctx context.Context, cfg *config.Co
 		return linkedban.BanResult{}, err
 	}
 	defer unlock()
-	return m.bans.Disable(ctx, userID, cfg.LinkedSubscriptionSuffixes, time.Duration(cfg.AutoDisableDuration)*time.Minute, true)
+	return m.bans.Disable(ctx, userID, cfg, time.Duration(cfg.AutoDisableDuration)*time.Minute, true)
 }
 
 func (m *Monitor) notifyDisableFailure(ctx context.Context, userID int64, err error) {
@@ -787,7 +799,7 @@ func (m *Monitor) sendAutoAlert(ctx context.Context, cfg *config.Config, user *a
 	ev := m.collectEvidence(ctx, user.UserID, ips)
 	text := telegram.FormatAutoAlert(user, ips, limit, disabledFor, violationCount, m.location, subnetGroups, cfg.SubnetGrouping, asnGroups, cfg.ASNGrouping, ev)
 	text = telegram.WithLinkedBanResult(text, result.RelatedUsernames, result.Partial)
-	if err := m.bot.SendAutoAlert(ctx, text, user.UserID); err != nil {
+	if err := m.bot.SendAutoAlert(ctx, text, user.UserID, result.RestoreGroupID); err != nil {
 		m.logger.WithError(err).WithField("userID", user.UserID).Error(i18n.T("log.auto_alert_failed"))
 	}
 }
@@ -989,11 +1001,15 @@ func (m *Monitor) completeRestore(ctx context.Context, member string, lease cach
 }
 
 func (m *Monitor) restoreUser(ctx context.Context, member string, lease cache.RestoreLease) {
-	userID, err := strconv.ParseInt(member, 10, 64)
+	targetID, linked, err := cache.ParseRestoreTarget(member)
 	if err != nil {
 		m.logger.WithField("member", member).Warn(i18n.T("log.restore_legacy_skipped"))
 		m.completeRestore(ctx, member, lease)
 		return
+	}
+	logger := m.logger.WithField("userID", targetID)
+	if linked {
+		logger = m.logger.WithField("groupID", targetID)
 	}
 
 	if m.bans != nil {
@@ -1006,17 +1022,24 @@ func (m *Monitor) restoreUser(ctx context.Context, member string, lease cache.Re
 	}
 	held, err := m.cache.RestoreLeaseHeld(ctx, member, lease)
 	if err != nil {
-		m.logger.WithError(err).WithField("userID", userID).Error(i18n.T("log.restore_expired_failed"))
+		logger.WithError(err).Error(i18n.T("log.restore_expired_failed"))
 		return
 	}
 	if !held {
 		return
 	}
 
-	if m.bans != nil {
-		err = m.bans.Enable(ctx, userID, false)
+	if !linked {
+		err = m.api.EnableUser(ctx, targetID)
+	} else if m.bans != nil {
+		err = m.bans.RestoreGroup(ctx, targetID, false)
+		if errors.Is(err, linkedban.ErrGroupNotFound) {
+			m.completeRestore(ctx, member, lease)
+			return
+		}
 	} else {
-		err = m.api.EnableUser(ctx, userID)
+		m.releaseRestore(ctx, member, lease)
+		return
 	}
 	if err != nil && !api.IsAlreadyEnabled(err) {
 		if ctx.Err() != nil {
@@ -1024,47 +1047,52 @@ func (m *Monitor) restoreUser(ctx context.Context, member string, lease cache.Re
 			return
 		}
 
-		attempts, attErr := m.cache.IncrRestoreAttempts(ctx, userID)
+		attempts, attErr := m.cache.IncrRestoreAttempts(ctx, member)
 		if attErr != nil {
-			m.logger.WithError(attErr).WithField("userID", userID).Warn(i18n.T("log.restore_attempts_failed"))
+			logger.WithError(attErr).Warn(i18n.T("log.restore_attempts_failed"))
 			attempts = 1
 		}
 
 		if attempts < maxRestoreAttempts {
 			if reqErr := m.cache.RescheduleRestore(ctx, member, lease, restoreRetryDelay); reqErr != nil {
-				m.logger.WithError(reqErr).WithField("userID", userID).Error(i18n.T("log.restore_requeue_failed"))
+				logger.WithError(reqErr).Error(i18n.T("log.restore_requeue_failed"))
 			}
-			m.logger.WithError(err).WithFields(logrus.Fields{
-				"userID":  userID,
+			logger.WithError(err).WithFields(logrus.Fields{
 				"attempt": attempts,
 				"retryIn": restoreRetryDelay,
 			}).Warn(i18n.T("log.restore_retry"))
 			return
 		}
 
-		m.logger.WithError(err).WithFields(logrus.Fields{
-			"userID":   userID,
-			"attempts": attempts,
-		}).Error(i18n.T("log.restore_exhausted"))
+		logger.WithError(err).WithField("attempts", attempts).Error(i18n.T("log.restore_exhausted"))
 		m.completeRestore(ctx, member, lease)
 
-		if sendErr := m.bot.SendMessage(ctx, fmt.Sprintf(i18n.T("restore.failed"), userID)); sendErr != nil {
+		notice := fmt.Sprintf(i18n.T("restore.failed"), targetID)
+		if linked {
+			notice = i18n.T("restore.group_failed")
+		}
+		if sendErr := m.bot.SendMessage(ctx, notice); sendErr != nil {
 			m.logger.WithError(sendErr).Error(i18n.T("log.restore_failure_notice_failed"))
 		}
-		if resetErr := m.cache.ResetRestoreAttempts(ctx, userID); resetErr != nil {
-			m.logger.WithError(resetErr).WithField("userID", userID).Debug(i18n.T("log.restore_attempts_reset_failed"))
+		if resetErr := m.cache.ResetRestoreAttempts(ctx, member); resetErr != nil {
+			logger.WithError(resetErr).Debug(i18n.T("log.restore_attempts_reset_failed"))
 		}
 		return
 	}
 
 	m.completeRestore(ctx, member, lease)
-	if err := m.cache.ResetRestoreAttempts(ctx, userID); err != nil {
-		m.logger.WithError(err).WithField("userID", userID).Debug(i18n.T("log.restore_attempts_reset_failed"))
+	if err := m.cache.ResetRestoreAttempts(ctx, member); err != nil {
+		logger.WithError(err).Debug(i18n.T("log.restore_attempts_reset_failed"))
 	}
 
-	m.logger.WithField("userID", userID).Info(i18n.T("log.user_restored"))
-
-	if err := m.bot.SendMessage(ctx, fmt.Sprintf(i18n.T("restore.message"), userID)); err != nil {
+	notice := fmt.Sprintf(i18n.T("restore.message"), targetID)
+	logKey := "log.user_restored"
+	if linked {
+		notice = i18n.T("restore.group_message")
+		logKey = "log.group_restored"
+	}
+	logger.Info(i18n.T(logKey))
+	if err := m.bot.SendMessage(ctx, notice); err != nil {
 		m.logger.WithError(err).Error(i18n.T("log.restore_notice_failed"))
 	}
 }
